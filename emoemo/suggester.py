@@ -25,6 +25,9 @@ DEFAULT_MODEL = "intfloat/multilingual-e5-small"
 DEFAULT_THRESHOLD = 0.86
 # 1位とのスコア差がこれより大きい候補は出さない（ついでの候補を減らす）
 DEFAULT_MAX_GAP = 0.03
+# 「絵文字なし」の例文（辞書で絵文字が "-" の行）より、これ以上高くないと出さない
+DEFAULT_MARGIN = 0.01
+NONE = "-"
 
 Embedder = Callable[[Sequence[str]], np.ndarray]
 
@@ -81,6 +84,7 @@ class EmojiSuggester:
         model_name: str = DEFAULT_MODEL,
         threshold: float = DEFAULT_THRESHOLD,
         max_gap: float = DEFAULT_MAX_GAP,
+        margin: float = DEFAULT_MARGIN,
         top_k: int = 3,
         cache_dir: str | Path | None = None,
     ):
@@ -88,6 +92,7 @@ class EmojiSuggester:
         self.embedder = embedder or SentenceTransformerEmbedder(model_name)
         self.threshold = threshold
         self.max_gap = max_gap
+        self.margin = margin
         self.top_k = top_k
 
         texts: list[str] = []
@@ -134,6 +139,27 @@ class EmojiSuggester:
             for i in order
         ]
 
+    def select(
+        self, ranked: list[Suggestion], top_k: int | None = None, threshold: float | None = None
+    ) -> list[Suggestion]:
+        """scores() の結果から、実際に出す候補を選ぶ。
+
+        - しきい値以上であること
+        - 「絵文字なし」の例文より margin 以上高いこと（普通の文に近いなら出さない）
+        - 1位とのスコア差が max_gap 以内であること
+        """
+        k = self.top_k if top_k is None else top_k
+        th = self.threshold if threshold is None else threshold
+        neutral = next((r.score for r in ranked if r.emoji == NONE), -1.0)
+        cands = [
+            r for r in ranked
+            if r.emoji != NONE and r.score >= th and r.score - neutral >= self.margin
+        ]
+        if not cands:
+            return []
+        top = cands[0].score
+        return [r for r in cands if top - r.score <= self.max_gap][:k]
+
     def suggest(
         self,
         text: str,
@@ -144,14 +170,7 @@ class EmojiSuggester:
         sentence = last_sentence(text)
         if not sentence:
             return []
-        k = self.top_k if top_k is None else top_k
-        th = self.threshold if threshold is None else threshold
-        ranked = self.scores(sentence)
-        if not ranked or ranked[0].score < th:
-            return []
-        top = ranked[0].score
-        out = [s for s in ranked if s.score >= th and top - s.score <= self.max_gap]
-        return out[:k]
+        return self.select(self.scores(sentence), top_k, threshold)
 
 
 _default: EmojiSuggester | None = None

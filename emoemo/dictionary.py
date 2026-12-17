@@ -17,7 +17,10 @@ def default_dictionary_path() -> Path:
 
 
 def parse_dictionary(text: str) -> list[EmojiEntry]:
-    """書式: 絵文字<TAB>説明文<TAB>説明文...  （# で始まる行と空行は無視）"""
+    """書式: 絵文字<TAB>説明文<TAB>説明文...  （# で始まる行と空行は無視）
+
+    絵文字が "-" の行は「絵文字を付けない文」の例。複数行に分けて書ける。
+    """
     entries: list[EmojiEntry] = []
     seen: set[str] = set()
     for lineno, raw in enumerate(text.splitlines(), 1):
@@ -28,6 +31,10 @@ def parse_dictionary(text: str) -> list[EmojiEntry]:
         if len(cols) < 2:
             raise ValueError(f"{lineno}行目: 説明文がありません: {raw!r}")
         emoji, descs = cols[0], tuple(cols[1:])
+        if emoji == "-" and emoji in seen:  # 「絵文字なし」は複数行に分けて書ける
+            i = next(i for i, e in enumerate(entries) if e.emoji == "-")
+            entries[i] = EmojiEntry("-", entries[i].descriptions + descs)
+            continue
         if emoji in seen:
             raise ValueError(f"{lineno}行目: 絵文字 {emoji} が重複しています")
         seen.add(emoji)

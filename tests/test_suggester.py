@@ -91,3 +91,17 @@ def test_parse_errors():
         parse_dictionary("🎉\n")
     with pytest.raises(ValueError):
         parse_dictionary("🎉\ta\n🎉\tb\n")
+
+
+def test_neutral_examples_suppress_suggestions():
+    entries = ENTRIES + [EmojiEntry("-", ("入力します",))]
+    s = EmojiSuggester(entries, CharEmbedder(), threshold=0.0, max_gap=1.0)
+    assert s.suggest("入力します") == []  # 「絵文字なし」が一番近い
+    assert s.suggest("ありがとう")[0].emoji == "🙏"
+    assert all(r.emoji != "-" for r in s.suggest("ありがとう"))
+
+
+def test_neutral_lines_are_merged():
+    entries = parse_dictionary("-\ta\tb\n🎉\tc\n-\td\n")
+    assert entries[0] == EmojiEntry("-", ("a", "b", "d"))
+    assert len(entries) == 2

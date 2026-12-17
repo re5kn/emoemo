@@ -40,29 +40,36 @@ def main() -> int:
 
     s = EmojiSuggester(model_name=args.model)
     samples = load_samples(args.samples)
-    rows = []  # (top1 score, top1 正解か, 絵文字を付けるべき文か)
+    results = []  # (scores() の結果, 期待する絵文字)
     for text, gold in samples:
         ranked = s.scores(last_sentence(text))
-        top = ranked[0]
-        ok = top.emoji in gold
-        rows.append((top.score, ok, bool(gold)))
-        mark = "○" if ok else ("-" if not gold else "×")
-        cands = "  ".join(f"{r.emoji}{r.score:.3f}" for r in ranked[:3])
-        print(f"{mark} {text[:28]:<28}  {cands}   期待: {' '.join(gold) or '（なし）'}")
+        results.append((ranked, gold))
+        got = s.select(ranked)
+        ok = bool(got) and got[0].emoji in gold if gold else not got
+        cands = "  ".join(
+            f"{'なし' if r.emoji == '-' else r.emoji}{r.score:.3f}" for r in ranked[:3]
+        )
+        shown = " ".join(g.emoji for g in got) or "（なし）"
+        print(f"{'○' if ok else '×'} {text[:24]:<24} 出力: {shown:<8} 上位: {cands}   期待: {' '.join(gold) or '（なし）'}")
 
     if args.sweep:
         print("\nしきい値   正解率  付いた割合  余計に付いた")
+        n_want = sum(1 for _, g in results if g) or 1
+        n_none = sum(1 for _, g in results if not g) or 1
         best = None
-        for th in np.arange(0.78, 0.95, 0.01):
-            fired = [(ok, want) for sc, ok, want in rows if sc >= th]
-            n_want = sum(1 for *_, w in rows if w) or 1
-            n_none = sum(1 for *_, w in rows if not w) or 1
-            correct = sum(1 for ok, w in fired if ok)
-            prec = correct / len(fired) if fired else 0.0
+        for th in np.arange(0.80, 0.97, 0.01):
+            fired = correct = fp = 0
+            for ranked, gold in results:
+                got = s.select(ranked, threshold=th)
+                if not got:
+                    continue
+                fired += 1
+                correct += got[0].emoji in gold
+                fp += not gold
+            prec = correct / fired if fired else 0.0
             rec = correct / n_want
-            fp = sum(1 for ok, w in fired if not w) / n_none
             f = 2 * prec * rec / (prec + rec) if prec + rec else 0.0
-            print(f"  {th:.2f}     {prec:5.0%}    {rec:5.0%}      {fp:5.0%}")
+            print(f"  {th:.2f}     {prec:5.0%}    {rec:5.0%}      {fp / n_none:5.0%}")
             if best is None or f > best[0]:
                 best = (f, th)
         print(f"\nおすすめのしきい値: {best[1]:.2f}  （--threshold で指定できます）")

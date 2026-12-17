@@ -7,6 +7,7 @@ from __future__ import annotations
 import argparse
 import sys
 
+from .text import last_sentence
 from .suggester import DEFAULT_MODEL, DEFAULT_THRESHOLD, EmojiSuggester
 
 
@@ -26,8 +27,13 @@ def main(argv=None) -> int:
         res = s.suggest(t)
         print(" ".join(x.emoji for x in res) if res else "（該当なし）")
         if args.verbose:
-            for x in s.scores(t)[:5]:
-                print(f"   {x.emoji} {x.score:.3f}  ← {x.matched}")
+            ranked = s.scores(last_sentence(t) or t)
+            for x in ranked[:5]:
+                label = "（絵文字なし）" if x.emoji == "-" else x.emoji
+                print(f"   {label} {x.score:.3f}  ← {x.matched}")
+            none = next((x for x in ranked if x.emoji == "-"), None)
+            if none and none not in ranked[:5]:
+                print(f"   （絵文字なし） {none.score:.3f}  ← {none.matched}")
 
     if args.text:
         show(" ".join(args.text))
