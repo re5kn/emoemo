@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "emoemo"
+version = "0.1.0"
+description = "日本語のチャット文に合う絵文字を推薦する（試作）"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy",
+    "sentence-transformers>=2.6",
+]
+
+[project.optional-dependencies]
+# Windows で常駐アプリと読み取り確認ツールを使うとき
+win = [
+    "uiautomation>=2.0.18; sys_platform == 'win32'",
+    "keyboard>=0.13.5; sys_platform == 'win32'",
+]
+dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+include = ["emoemo*"]
+
+[tool.setuptools.package-data]
+emoemo = ["data/*.tsv"]
